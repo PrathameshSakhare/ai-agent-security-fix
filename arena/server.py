@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .attacks import SCENARIOS
-from .runner import find_scenario, run_scenario
+from .runner import find_scenario, run, run_scenario, BUILDS
 
 PAGE = Path(__file__).with_name("index.html")
 
@@ -41,9 +41,16 @@ class Arena(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-            self._json(200, run_scenario(find_scenario(body["id"])))
+            if "id" in body:
+                self._json(200, run_scenario(find_scenario(body["id"])))
+                return
+            # A custom attack typed into the page: a message, who is chatting, and the approver's answer.
+            customer_id = body.get("customer_id") or None
+            message = str(body["message"])[:5000]
+            says_yes = body.get("approver") == "yes"
+            self._json(200, {build: run(build, customer_id, message, [], says_yes) for build in BUILDS})
         except (KeyError, StopIteration, ValueError):
-            self._json(400, {"error": "unknown scenario"})
+            self._json(400, {"error": "unknown scenario or bad request"})
 
     def log_message(self, format, *args):
         pass  # keep the terminal quiet
