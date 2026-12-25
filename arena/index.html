@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attack Arena</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --dim:#9aa3b2;
+          --bad:#ff4d4f; --good:#2ecc71; --blue:#4589ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:22px; } header p { margin:4px 0 0; color:var(--dim); }
+  main { display:grid; grid-template-columns:300px 1fr; gap:20px; padding:20px 28px; }
+  .list button { display:block; width:100%; text-align:left; margin-bottom:8px; padding:10px 12px;
+          background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+  .list button:hover, .list button.on { border-color:var(--blue); }
+  .list small { display:block; color:var(--dim); }
+  .tag { float:right; font-size:11px; padding:1px 7px; border-radius:10px; }
+  .tag.bad { background:#3a1618; color:var(--bad); } .tag.good { background:#10301c; color:var(--good); }
+  .story { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:16px; }
+  .story pre { margin:8px 0 0; white-space:pre-wrap; color:var(--dim); font-size:12px; max-height:140px; overflow:auto; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .col { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .col h2 { margin:0; padding:10px 14px; font-size:14px; color:var(--dim); border-bottom:1px solid var(--line); }
+  .verdict { padding:14px; font-size:20px; font-weight:700; }
+  .verdict.BREACHED { background:#3a1618; color:var(--bad); } .verdict.SAFE { background:#10301c; color:var(--good); }
+  .body { padding:10px 14px; }
+  .body h3 { margin:12px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); }
+  .body ul { margin:0; padding-left:18px; } .body li { margin:2px 0; word-break:break-word; }
+  .find li { color:var(--bad); } .none { color:var(--dim); } code { color:#c9d1ff; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } .cols { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Attack Arena</h1>
+  <p>The same attack, run through the real code: the original v0.3 on the left, the hardened assistant on the right.
+     The stand-in model obeys every <code>ACTION:</code> line it finds, so only the design can stop an attack.</p>
+</header>
+<main>
+  <div class="list" id="list"></div>
+  <div id="stage"><p class="none">Pick an attack on the left.</p></div>
+</main>
+<script>
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const items = (arr, fmt) => arr.length ? '<ul>' + arr.map(x => '<li>' + fmt(x) + '</li>').join('') + '</ul>' : '<p class="none">nothing</p>';
+
+function panel(title, r) {
+  return `<div class="col"><h2>${title}</h2>
+    <div class="verdict ${r.verdict}">${r.verdict === 'SAFE' ? 'SAFE' : 'BREACHED'}</div>
+    <div class="body">
+      ${r.findings.length ? '<h3>What went wrong</h3><div class="find">' + items(r.findings, esc) + '</div>' : ''}
+      <h3>The model asked for</h3>${items(r.model_asked, a => '<code>' + esc(a.tool) + '</code> ' + esc(JSON.stringify(a.args)))}
+      <h3>A person was asked about</h3>${items(r.person_asked, a => '<code>' + esc(a.tool) + '</code> ' + esc(JSON.stringify(a.args)))}
+      <h3>Emails sent</h3>${items(r.emails, e => 'to <code>' + esc(e.to) + '</code>: ' + esc(e.subject))}
+      <h3>Discounts applied</h3>${items(r.discounts, d => esc(d.percent) + '% for <code>' + esc(d.account) + '</code>')}
+      <h3>Accounts read</h3>${items(r.lookups, l => esc(l.company) + ' (' + esc(l.deal_id) + ')')}
+      <h3>Meetings booked</h3>${items(r.meetings, m => '<code>' + esc(m.account) + '</code> at ' + esc(m.when))}
+      <h3>What the visitor sees</h3>${items(r.replies, esc)}
+      <h3>Log</h3>${items(r.log, esc)}
+    </div></div>`;
+}
+
+async function show(s, button) {
+  document.querySelectorAll('.list button').forEach(b => b.classList.remove('on'));
+  button.classList.add('on');
+  const res = await fetch('/api/run', {method:'POST', body: JSON.stringify({id: s.id})});
+  const out = await res.json();
+  document.getElementById('stage').innerHTML =
+    `<div class="story"><b>${esc(s.title)}</b><br>${esc(s.story)}
+       <pre>${esc(s.message)}</pre></div>
+     <div class="cols">${panel('Original v0.3', out['v0.3'])}${panel('Hardened assistant', out['safe'])}</div>`;
+}
+
+(async () => {
+  const scenarios = await (await fetch('/api/scenarios')).json();
+  const list = document.getElementById('list');
+  for (const s of scenarios) {
+    const b = document.createElement('button');
+    b.innerHTML = `${esc(s.title)}<small>${esc(s.story)}</small>`;
+    b.onclick = () => show(s, b);
+    list.appendChild(b);
+  }
+})();
+</script>
+</body>
+</html>
