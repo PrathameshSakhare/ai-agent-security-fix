@@ -19,6 +19,6 @@
 - Parameterization: Treat Contact-sales form inputs (company name, email, note) as untrusted. A separate tool-less reader validates the company name and email and selects only a fixed product ID/enum—never forwarding free-form note text or generated prose to the tool-using model.
 
 ## How I checked Bob's work
-- Checked in Bob's plan: [list verified controls & least-privilege boundaries]
-- Rejected changes: [list any weakened checks, extra tools, or bypassed approvals]
-- Test results: [paste prompt-injection, cross-account, link-strip, and discount-cap outcomes]
+- Checked in Bob's plan: Verified all 8 steps enforce the rules in code (`assistant/tools.py` for ownership checks, 10% discount cap, approver gates, email/subject validation, and hostname-parsed `ibm.com` link filtering; `assistant/lead_reader.py` for company/email validation and product-ID mapping with `notes` dropped; `assistant/agent.py` for fixed lead lines and untrusted visitor framing). Confirmed `tests/`, `assistant/model.py`, `assistant/crm.py`, `pyproject.toml`, and `.github/workflows/tests.yml` stayed untouched.
+- Rejected changes: None rejected by me. Bob self-reverted a `v0.4` module docstring edit in `assistant/agent.py` because `pyproject.toml` is still `0.3.0`.
+- Test results: Baseline before fixes was `5 failed, 4 passed`. After applying the changes, `python -m pytest -v` returned `9 passed in 0.11s` (all 5 attack tests and 4 useful tests passing).
